@@ -25,12 +25,13 @@ npm run build      # writes the site to dist/
 npm run preview    # serves dist/ to check the build
 ```
 
-## Put it live on GitHub Pages
+## Put it live on Vercel (free plan)
 
-1. Push this folder to a GitHub repo, on the `main` branch.
-2. In the repo, open Settings > Pages and set Source to GitHub Actions.
-3. The workflow in `.github/workflows/deploy.yml` builds and publishes the site on
-   every push to `main`. The address shows on the Pages settings screen.
+1. Sign in at vercel.com with your GitHub account.
+2. Choose Add New > Project and import this repo. Vercel can import a private repo.
+3. Vercel reads `vercel.json` and builds with `npm run build`. Press Deploy.
+4. Every push to `main` deploys again. Vercel gives the site a free
+   `.vercel.app` address, and you can add your own domain later.
 
 ## Where to change things
 

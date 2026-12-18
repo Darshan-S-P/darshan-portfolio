@@ -26,7 +26,13 @@ const UP = V(0, 1, 0);
 const canvas = $('gl');
 let renderer;
 try { renderer = new THREE.WebGLRenderer({ canvas, antialias: true, alpha: true }); }
-catch (e) { $('nogl').style.display = 'grid'; throw e; }
+catch (e) {
+  // No WebGL: show the same content as a plain, readable page instead of the rally.
+  document.documentElement.classList.add('nogl');
+  $('roleTxt').textContent = 'Backend and AI engineer. Retrieval, LLM pipelines and vision, built to hold up.';
+  $('panel').querySelector('small').textContent = 'Darshan SP · Bengaluru · B.E. Computer Science, Jyothy Institute of Technology.';
+  throw e;
+}
 renderer.setClearColor(0x000000, 0);
 renderer.autoClear = false;
 renderer.outputColorSpace = THREE.SRGBColorSpace;

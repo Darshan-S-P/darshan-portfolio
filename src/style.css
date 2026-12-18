@@ -57,3 +57,11 @@ canvas#gl{position:absolute;inset:0;width:100%;height:100%;z-index:2;display:blo
 @media (max-width:700px){.play{left:12px;right:12px;width:auto;top:auto;bottom:44px;margin-top:0;font-size:13px;padding:10px 12px 12px}.play .no{font-size:40px}.play p{margin-bottom:8px}}
 #nogl{position:absolute;inset:0;z-index:9;display:none;place-items:center;text-align:center;padding:24px}
 @media (max-width:600px){#what{display:none}#rail{gap:10px;font-size:12px}#hint{display:none}}
+
+/* No-WebGL fallback: the rally can't run, so the content reads as a plain page. */
+html.nogl #track,html.nogl #gl,html.nogl #rail,html.nogl #hint,html.nogl #crack,html.nogl #flash,html.nogl #front,html.nogl #back,html.nogl .lbl,html.nogl #chips,html.nogl #role .cur,html.nogl #grain{display:none}
+html.nogl #stage{position:static;overflow:visible;padding:72px max(18px,5vw) 0}
+html.nogl #nogl{display:block;position:static;padding:0;text-align:left;margin:0 0 18px;opacity:.7;font-size:13px}
+html.nogl #role{box-shadow:none;position:static;transform:none;opacity:1;margin:0 0 28px;max-width:none;font:900 clamp(36px,6vw,72px)/.92 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;text-transform:uppercase;background:none;border:0;padding:0}
+html.nogl .play{position:static;opacity:1;transform:none;width:auto;max-width:40em;margin:0 0 28px}
+html.nogl #panel{position:static;transform:none;margin:12px calc(-1 * max(18px,5vw)) 0}

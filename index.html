@@ -1,0 +1,43 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Darshan SP · Backend and AI engineer</title>
+<meta name="description" content="Darshan SP, a backend and AI engineer in Bengaluru. Python, FastAPI and PostgreSQL backends, hybrid retrieval and LLM pipelines, and real-time computer vision.">
+<meta name="theme-color" content="#F1ECE2">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' fill='%230E0E10'/%3E%3Ccircle cx='16' cy='16' r='9' fill='%23D7FF3A'/%3E%3C/svg%3E">
+</head>
+<body>
+<div id="stage" aria-hidden="false">
+  <div id="back"></div>
+  <canvas id="gl" aria-label="Animated volleyball rally"></canvas>
+  <div id="front" aria-hidden="true"></div>
+  <svg id="crack" aria-hidden="true"></svg>
+  <div class="hud" id="who"><b>Darshan SP</b></div>
+  <div class="hud" id="what">Darshan SP · Backend and AI engineer</div>
+  <div class="hud" id="rail"><i data-s="0" class="on">Serve</i><i data-s="1">Receive</i><i data-s="3">Plays</i><i data-s="2">Spike</i></div>
+  <div class="hud" id="hint">Scroll to serve ↓</div>
+  <p id="role"><span id="roleTxt"></span><span class="cur"></span></p>
+  <div class="lbl" id="l0">Backend first: Python, FastAPI and PostgreSQL services.</div>
+  <div class="lbl" id="l1">Then the AI layer: hybrid retrieval, reranking and LLM reasoning.</div>
+  <div class="lbl" id="l2">Shipped on Docker, AWS and Azure GPU machines.</div>
+  <div id="chips"></div>
+  <article class="play" id="play0"><div class="no">01<small>/ 03 · the play</small></div><h3>HTS tariff classification</h3><p>A GenAI pipeline that classifies products into US tariff codes and keeps its retrieval scores, so the LLM only reasons where it has to.</p><div class="arch"><span>Query rewrite</span> <b>→</b> <span>Hybrid retrieval: BM25 + RRF</span> <b>→</b> <span>Hierarchical candidates</span> <b>→</b> <span>GRI rules + legal notes</span> <b>→</b> <span>LLM reasoning</span></div><div class="stk"><i>Python</i><i>FastAPI</i><i>PostgreSQL</i><i>BM25</i><i>Docker</i></div></article>
+  <article class="play" id="play1"><div class="no">02<small>/ 03 · the play</small></div><h3>Real-time people counting</h3><p>Live counting and crowd density across several camera streams, watched from the browser.</p><div class="arch"><span>RTSP streams</span> <b>→</b> <span>YOLOv8 + CSRNet</span> <b>→</b> <span>FastAPI + HLS</span> <b>→</b> <span>Azure GPU VMs, CUDA</span></div><div class="stk"><i>Python</i><i>YOLOv8</i><i>CSRNet</i><i>OpenCV</i><i>Azure</i></div></article>
+  <article class="play" id="play2"><div class="no">03<small>/ 03 · the play</small></div><h3>Agents with evals</h3><p>Agent workflows that get traced and scored before they ship.</p><div class="arch"><span>LangGraph agent</span> <b>→</b> <span>LangSmith traces</span> <b>→</b> <span>Ragas scores</span> <b>→</b> <span>Ship or fix</span></div><div class="stk"><i>LangChain</i><i>LangGraph</i><i>LangSmith</i><i>Ragas</i></div></article>
+  <section id="panel">
+    <h2>Your serve.</h2>
+    <p>I build Python backends and the AI systems on top of them: retrieval, LLM pipelines and computer vision. Open to backend and AI engineering roles.</p>
+    <nav><a href="mailto:darshanspdarshu6172@gmail.com" id="c-mail">Email me</a><a href="https://github.com/Darshan-S-P" rel="noopener" target="_blank">GitHub</a><a href="https://www.linkedin.com/in/darshan-sp" rel="noopener" target="_blank">LinkedIn</a></nav>
+    <small>Darshan SP · Bengaluru · B.E. Computer Science, Jyothy Institute of Technology. Scroll back up to replay the rally.</small>
+  </section>
+  <div id="grain"></div>
+  <div id="flash"><svg id="burst"></svg></div>
+  <div id="nogl"><p>This prototype needs WebGL, which this browser has turned off.</p></div>
+</div>
+<div id="track"></div>
+
+<script type="module" src="/src/main.js"></script>
+</body>
+</html>

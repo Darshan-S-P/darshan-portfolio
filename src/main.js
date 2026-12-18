@@ -2,6 +2,12 @@ import * as THREE from 'three';
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
+import hitterUrl from './char/hitter.glb?url';
+import hairAUrl from './char/hairA.glb?url';
+import hairBUrl from './char/hairB.glb?url';
+import atlasHitUrl from './char/atlas_hitter.webp?url';
+import atlasBlkUrl from './char/atlas_block.webp?url';
 import '@fontsource/big-shoulders-display/900';
 import '@fontsource/jetbrains-mono/400';
 import '@fontsource/jetbrains-mono/700';
@@ -111,7 +117,7 @@ const ballShadow = shadow(.9);
 const hist = [];
 let lastBall = V(0, 0, 0);
 
-// ---------- the athlete: a 3D toon rig (capsule limbs, toon bands, ink outline) ----------
+// ---------- the athlete: an original cel-shaded anime player (Blender-built parts on a toon rig, ink outline) ----------
 // Poses are side-plane joint angles; fk() turns them into joint points and the rig
 // places one capsule per bone between those points. Poses change "on twos".
 const P = {
@@ -144,23 +150,38 @@ function lowest(k) { return Math.min(...[k.nl, k.fl].flatMap(l => l.map(q => q[1
 let poseKey = '';
 const fig = new THREE.Group(); scene.add(fig);
 const figShadow = shadow(1.6);
-const toon = c => new THREE.MeshToonMaterial({ color: c, gradientMap: grad });
-const MAT = { skin: toon(0x5a5a63), kit: toon(0x24242a), shorts: toon(0x141418), hair: toon(0x101013), band: new THREE.MeshBasicMaterial({ color: ACID }) };
-const hullMat = new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.BackSide }); // paper rim keeps the player readable over black type
-const bones = {};
-function bone(name, r, len, mat, sx = 1) {
-  const g = new THREE.Group();
-  const geo = new THREE.CapsuleGeometry(r, len, 6, 14), hull = new THREE.CapsuleGeometry(r + .022, len + .01, 6, 14);
-  const m = new THREE.Mesh(geo, mat), h = new THREE.Mesh(hull, hullMat);
-  m.scale.z = h.scale.z = sx; g.add(h, m); fig.add(g); bones[name] = { g, len }; return g;
+const ramp = v => { const t = new THREE.DataTexture(new Uint8Array(v), v.length, 1, THREE.RedFormat); t.minFilter = t.magFilter = THREE.NearestFilter; t.needsUpdate = true; return t; };
+const bodyRamp = ramp([120, 255]), faceRamp = ramp([215, 255]);
+// ink outline: the back faces pushed out along the normal (each width gets its own shader program)
+function outlineMat(color, w) {
+  const m = new THREE.MeshBasicMaterial({ color, side: THREE.BackSide });
+  m.onBeforeCompile = sh => { sh.vertexShader = sh.vertexShader.replace('#include <begin_vertex>', '#include <begin_vertex>\n transformed += normalize(normal) * ' + w.toFixed(4) + ';'); };
+  m.customProgramCacheKey = () => 'outline' + w;
+  return m;
 }
+const hullMat = outlineMat(INK, .009);
+function atlasMats(url) {
+  const t = new THREE.TextureLoader().load(url); t.flipY = false; t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8;
+  return { body: new THREE.MeshToonMaterial({ map: t, gradientMap: bodyRamp }), face: new THREE.MeshToonMaterial({ map: t, gradientMap: faceRamp }),
+           hair: new THREE.MeshToonMaterial({ map: t, gradientMap: bodyRamp, side: THREE.DoubleSide }) };
+}
+const MAT = { ...atlasMats(atlasHitUrl), band: new THREE.MeshBasicMaterial({ color: ACID }) };
+const bones = {};
+// part geometry for each bone (filled in once the model has loaded)
+const PART = { torso: ['torso'], hips: ['hips'], nUp: ['upArm'], fUp: ['upArm'], nLo: ['foreArm'], fLo: ['foreArm'],
+  nTh: ['thigh'], fTh: ['thigh'], nSh: ['shin'], fSh: ['shin'], nFt: ['foot'], fFt: ['foot'], head: ['headSkin', 'nose', 'hair'] };
+for (const name in PART) { const g = new THREE.Group(); fig.add(g); bones[name] = { g }; }
 const NZ = .19, LZ = .1; // lateral offsets: near side toward the camera
-bone('torso', .15, .44, MAT.kit, 1.45); bone('hips', .15, .05, MAT.shorts, 1.4);
-bone('nUp', .07, .3, MAT.skin); bone('nLo', .06, .28, MAT.skin); bone('fUp', .07, .3, MAT.skin); bone('fLo', .06, .28, MAT.skin);
-bone('nTh', .095, .46, MAT.skin); bone('nSh', .075, .46, MAT.skin); bone('nFt', .055, .13, MAT.shorts);
-bone('fTh', .095, .46, MAT.skin); bone('fSh', .075, .46, MAT.skin); bone('fFt', .055, .13, MAT.shorts);
-const head = new THREE.Group(); head.add(new THREE.Mesh(new THREE.SphereGeometry(.155, 20, 14), hullMat), new THREE.Mesh(new THREE.SphereGeometry(.135, 20, 14), MAT.hair)); fig.add(head);
-const band = new THREE.Mesh(new THREE.CylinderGeometry(.075, .075, .07, 16), MAT.band); bones.nLo.g.add(band); band.position.y = .07;
+const band = new THREE.Mesh(new THREE.CylinderGeometry(.034, .034, .045, 20), MAT.band); bones.nLo.g.add(band); band.position.y = .105;
+band.userData.role = 'band';
+function dress(geos) {
+  for (const name in PART) for (const part of PART[name]) {
+    const geo = geos[part]; if (!geo) continue;
+    const role = part === 'hair' ? 'hair' : part === 'headSkin' || part === 'nose' ? 'face' : 'body';
+    if (part !== 'nose') { const o = new THREE.Mesh(geo, hullMat); o.userData.role = 'outline'; bones[name].g.add(o); }
+    const m = new THREE.Mesh(geo, MAT[role]); m.userData.role = role; bones[name].g.add(m);
+  }
+}
 const _y = V(0, 1, 0), _z = V(0, 0, 1), _x = V(), _d = V(), _m = new THREE.Matrix4();
 function place(name, a, b) {
   const { g } = bones[name];
@@ -180,7 +201,7 @@ function drawFig(p, key) {
   arm('n', k.near, NZ); arm('f', k.far, -NZ);
   const leg = (pre, Lg, z) => { place(pre + 'Th', v3(Lg[0], z, off), v3(Lg[1], z, off)); place(pre + 'Sh', v3(Lg[1], z, off), v3(Lg[2], z, off)); place(pre + 'Ft', v3(Lg[2], z, off), v3(Lg[3], z, off)); };
   leg('n', k.nl, LZ); leg('f', k.fl, -LZ);
-  head.position.copy(v3(k.head, 0, off));
+  place('head', neck, v3(k.head, 0, off).sub(neck).multiplyScalar(2).add(neck));
   fig.userData.off = off; fig.userData.k = k;
 }
 // the figure faces a fixed direction per scene, a three-quarter turn toward that scene's camera
@@ -205,23 +226,48 @@ function placeFig() {
   const s = 1 - cl(figJump / 1.4) * .55; figShadow.scale.set(s, s, s);
 }
 
-// ---------- finale: three faceless blockers, built from the same rig ----------
+// ---------- finale: three blockers, built from the same rig in a charcoal kit ----------
 // Each blocker is a frozen copy of the rig in two poses (crouched, arms up), swapped on twos.
-const bBody = new THREE.MeshToonMaterial({ color: 0x2a2a30, gradientMap: grad });
-const bHull = new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.BackSide });
-function frozenRig(pose, key) {
+const BMAT = atlasMats(atlasBlkUrl);
+function frozenRig(pose, key, hairGeo) {
   drawFig(pose, key);
-  const g = fig.clone(true);
-  g.traverse(o => { if (o.isMesh) o.material = o.material === hullMat ? bHull : bBody; });
+  const ud = fig.userData; fig.userData = {};
+  const g = fig.clone(true), drop = [];
+  fig.userData = ud;
+  g.traverse(o => {
+    if (!o.isMesh) return;
+    const r = o.userData.role;
+    if (r === 'band') drop.push(o);
+    else if (r !== 'outline') o.material = BMAT[r];
+    if (r === 'hair' || (r === 'outline' && o.geometry === hairGeo0)) o.geometry = hairGeo;
+  });
+  drop.forEach(o => o.removeFromParent());
   g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(1.08);
   const root = new THREE.Group(); root.add(g); root.userData.off = fig.userData.off; return root;
 }
 const blockers = [0, 1, 2].map(() => {
-  const ready = frozenRig(P.ready, 'b-ready'), up = frozenRig(P.block, 'b-up');
-  const root = new THREE.Group(); root.add(ready, up); scene.add(root);
+  const root = new THREE.Group(), ready = new THREE.Group(), up = new THREE.Group(); root.add(ready, up); root.visible = false; scene.add(root);
   const sh = shadow(1.5); return { root, ready, up, sh };
 });
-poseKey = '';
+const figMeshes = [], blockMeshes = [], figMat = new Map(); let hairGeo0 = null;
+new GLTFLoader().load(hitterUrl, gl => {
+  const geos = {}; gl.scene.traverse(o => { if (o.isMesh) geos[o.name] = o.geometry; });
+  hairGeo0 = geos.hair;
+  dress(geos);
+  fig.traverse(o => { if (o.isMesh) { figMat.set(o, o.material); figMeshes.push(o); } });
+  const L = new GLTFLoader(); let n = 0; const hair = [];
+  [hairAUrl, hairBUrl].forEach((u, i) => L.load(u, h => { h.scene.traverse(o => { if (o.isMesh) hair[i] = o.geometry; }); if (++n === 2) build(); }));
+  function build() {
+    blockers.forEach((b, i) => {
+      const hg = [hair[0], hair[1], hair[0]][i];
+      b.ready.add(frozenRig(P.ready, 'b-ready' + i, hg)); b.up.add(frozenRig(P.block, 'b-up' + i, hg));
+      b.root.traverse(o => { if (o.isMesh) { figMat.set(o, o.material); blockMeshes.push(o); } });
+    });
+    silOn = !silOn; setSil(!silOn);
+    poseKey = '';
+  }
+  poseKey = '';
+});
 const BLOCK_X = -.55;
 const tags = [0, 1, 2].map(i => $('bt' + i));
 function placeBlocker(b, z, jump, isUp) {
@@ -234,13 +280,14 @@ function placeBlocker(b, z, jump, isUp) {
 }
 
 // ---------- finale: backlit silhouette (ink body, lime rim) ----------
-const silBody = new THREE.MeshBasicMaterial({ color: INK });
-const silRim = new THREE.MeshBasicMaterial({ color: ACID, side: THREE.BackSide });
-const figMeshes = []; fig.traverse(o => { if (o.isMesh) { o.userData.mat = o.material; figMeshes.push(o); } });
+const silBody = new THREE.MeshBasicMaterial({ color: INK, side: THREE.DoubleSide });
+const silRim = outlineMat(ACID, .02), silPaper = outlineMat(PAPER, .012);
 let silOn = false;
 function setSil(on) {
   if (on === silOn) return; silOn = on;
-  figMeshes.forEach(o => { o.material = !on ? o.userData.mat : o.userData.mat === hullMat ? silRim : o.userData.mat === MAT.band ? MAT.band : silBody; });
+  figMeshes.forEach(o => { const r = o.userData.role; o.material = !on ? figMat.get(o) : r === 'outline' ? silRim : r === 'band' ? MAT.band : silBody; });
+  // the blockers go flat too, ink with a thin paper edge, so the backlit frame reads as two shapes
+  blockMeshes.forEach(o => { o.material = !on ? figMat.get(o) : o.userData.role === 'outline' ? silPaper : silBody; });
 }
 // the hard light behind the jump: an ink wall with a paper sun, turned to face the camera
 const backlight = new THREE.Group(); scene.add(backlight);

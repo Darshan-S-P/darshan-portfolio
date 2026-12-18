@@ -59,9 +59,21 @@ canvas#gl{position:absolute;inset:0;width:100%;height:100%;z-index:2;display:blo
 @media (max-width:600px){#what{display:none}#rail{gap:10px;font-size:12px}#hint{display:none}}
 
 /* No-WebGL fallback: the rally can't run, so the content reads as a plain page. */
-html.nogl #track,html.nogl #gl,html.nogl #rail,html.nogl #hint,html.nogl #crack,html.nogl #flash,html.nogl #front,html.nogl #back,html.nogl .lbl,html.nogl #chips,html.nogl #role .cur,html.nogl #grain{display:none}
+html.nogl #track,html.nogl #gl,html.nogl #rail,html.nogl #hint,html.nogl #crack,html.nogl #flash,html.nogl #front,html.nogl #back,html.nogl .lbl,html.nogl #chips,html.nogl #role .cur,html.nogl #grain,html.nogl #lb,html.nogl .btag{display:none}
 html.nogl #stage{position:static;overflow:visible;padding:72px max(18px,5vw) 0}
 html.nogl #nogl{display:block;position:static;padding:0;text-align:left;margin:0 0 18px;opacity:.7;font-size:13px}
 html.nogl #role{box-shadow:none;position:static;transform:none;opacity:1;margin:0 0 28px;max-width:none;font:900 clamp(36px,6vw,72px)/.92 "Big Shoulders Display","Arial Narrow",Impact,sans-serif;text-transform:uppercase;background:none;border:0;padding:0}
 html.nogl .play{position:static;opacity:1;transform:none;width:auto;max-width:40em;margin:0 0 28px}
 html.nogl #panel{position:static;transform:none;margin:12px calc(-1 * max(18px,5vw)) 0}
+
+/* finale: letterbox bars with a storyboard slate, and the problem tags over the blockers */
+#lb{--h:0vh;position:absolute;inset:0;z-index:5;pointer-events:none}
+#lb i{position:absolute;left:0;right:0;height:var(--h);background:var(--ink);overflow:hidden}
+#lb i:first-child{top:0}
+#lb i:last-child{bottom:0}
+#cut{position:absolute;right:max(18px,env(safe-area-inset-right));bottom:14px;color:var(--paper);font:700 12px/1 "JetBrains Mono",ui-monospace,monospace;letter-spacing:.08em;text-transform:uppercase;white-space:nowrap}
+#stage.cine #rail,#stage.cine #hint{color:var(--paper)}
+#stage.cine #rail i.on::before{border-color:var(--paper)}
+#stage.cine #cut{opacity:1}
+.btag{position:absolute;left:0;top:0;z-index:5;opacity:0;pointer-events:none;background:var(--ink);color:var(--paper);font:700 12px/1 "JetBrains Mono",ui-monospace,monospace;text-transform:uppercase;letter-spacing:.06em;padding:7px 9px;white-space:nowrap;box-shadow:3px 3px 0 var(--acid);transform-origin:50% 100%}
+@media (max-width:600px){.btag{font-size:10px;padding:5px 7px}#cut{font-size:10px;bottom:12px}#stage.cine #rail{display:none}}

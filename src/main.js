@@ -49,6 +49,7 @@ function cvs(w, h) { const c = document.createElement('canvas'); c.width = w; c.
 function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return t; }
 
 // ---------- floor: court drawn in ink, like a coach's board ----------
+const court = []; // floor, net and posts: hidden in the backlit shots
 {
   const PX = 52, W = 40, H = 24; // metres
   const [c, g] = cvs(W * PX, H * PX);
@@ -66,7 +67,7 @@ function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRG
   [-3, 3].forEach(x => { g.beginPath(); g.moveTo(X(x), Z(-6.2)); g.lineTo(X(x), Z(-4.7)); g.moveTo(X(x), Z(4.7)); g.lineTo(X(x), Z(6.2)); g.stroke(); });
   g.setLineDash([]);
   const floor = new THREE.Mesh(new THREE.PlaneGeometry(W, H), new THREE.MeshBasicMaterial({ map: tex(c) }));
-  floor.rotation.x = -Math.PI / 2; scene.add(floor);
+  floor.rotation.x = -Math.PI / 2; scene.add(floor); court.push(floor);
 }
 // ---------- net ----------
 {
@@ -76,8 +77,8 @@ function tex(c) { const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRG
   for (let y = 12; y <= 110; y += 10.5) { g.beginPath(); g.moveTo(0, y); g.lineTo(1024, y); g.stroke(); }
   g.fillStyle = INK; g.fillRect(0, 0, 1024, 14); g.fillStyle = PAPER; g.fillRect(0, 4, 1024, 6);
   const net = new THREE.Mesh(new THREE.PlaneGeometry(9.8, 1.05), new THREE.MeshBasicMaterial({ map: tex(c), transparent: true, alphaTest: .3, side: THREE.DoubleSide }));
-  net.rotation.y = Math.PI / 2; net.position.set(0, 1.92, 0); scene.add(net);
-  [-4.95, 4.95].forEach(z => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 2.5, 8), inkMat); p.position.set(0, 1.25, z); scene.add(p); });
+  net.rotation.y = Math.PI / 2; net.position.set(0, 1.92, 0); scene.add(net); court.push(net);
+  [-4.95, 4.95].forEach(z => { const p = new THREE.Mesh(new THREE.CylinderGeometry(.05, .05, 2.5, 8), inkMat); p.position.set(0, 1.25, z); scene.add(p); court.push(p); });
 }
 // ---------- halftone shadows ----------
 function halftone() {
@@ -124,6 +125,8 @@ const P = {
   load:   { lean: .6, hy: -.3, nA: -1.9, nB: .3, fA: -1.7, fB: .3, nT: .95, nK: 1.8, fT: .55, fK: 1.6 },
   dig:    { lean: .42, hy: -.28, nA: 1.15, nB: 0, fA: 1.05, fB: 0, nT: .95, nK: 1.6, fT: .35, fK: 1.25 },
   set:    { lean: -.06, hy: 0, nA: 2.35, nB: .62, fA: 2.45, fB: .55, nT: .2, nK: .4, fT: -.12, fK: .3 },
+  block:  { lean: .1, hy: 0, nA: 2.92, nB: .06, fA: 2.98, fB: .04, nT: .22, nK: .35, fT: .1, fK: .3 },
+  ready:  { lean: .2, hy: -.16, nA: 2.1, nB: 1.5, fA: 2.0, fB: 1.6, nT: .65, nK: 1.2, fT: .5, fK: 1.05 },
   land:   { lean: .45, hy: -.22, nA: .4, nB: .5, fA: -.6, fB: .5, nT: .8, nK: 1.5, fT: .2, fK: 1.3 },
 };
 const mix = (a, b, t) => { const o = {}; for (const k in a) o[k] = lerp(a[k], b[k], t); return o; };
@@ -182,8 +185,8 @@ function drawFig(p, key) {
 }
 // the figure faces a fixed direction per scene, a three-quarter turn toward that scene's camera
 const figBase = V(0, 0, 0); let figJump = 0; const figRef = V(0, 0, 10);
-function figBasis() {
-  const toCam = V(figRef.x - figBase.x, 0, figRef.z - figBase.z).normalize();
+function figBasis(base = figBase) {
+  const toCam = V(figRef.x - base.x, 0, figRef.z - base.z).normalize();
   const right = UP.clone().cross(toCam).normalize();
   const fwd = right.multiplyScalar(Math.cos(.42)).addScaledVector(toCam, Math.sin(.42)).normalize();
   const side = fwd.clone().cross(UP).normalize();
@@ -200,6 +203,92 @@ function placeFig() {
   fig.quaternion.setFromRotationMatrix(_m.makeBasis(fwd, UP, side));
   figShadow.position.set(figBase.x, .012, figBase.z);
   const s = 1 - cl(figJump / 1.4) * .55; figShadow.scale.set(s, s, s);
+}
+
+// ---------- finale: three faceless blockers, built from the same rig ----------
+// Each blocker is a frozen copy of the rig in two poses (crouched, arms up), swapped on twos.
+const bBody = new THREE.MeshToonMaterial({ color: 0x2a2a30, gradientMap: grad });
+const bHull = new THREE.MeshBasicMaterial({ color: PAPER, side: THREE.BackSide });
+function frozenRig(pose, key) {
+  drawFig(pose, key);
+  const g = fig.clone(true);
+  g.traverse(o => { if (o.isMesh) o.material = o.material === hullMat ? bHull : bBody; });
+  g.position.set(0, 0, 0); g.quaternion.identity(); g.scale.setScalar(1.08);
+  const root = new THREE.Group(); root.add(g); root.userData.off = fig.userData.off; return root;
+}
+const blockers = [0, 1, 2].map(() => {
+  const ready = frozenRig(P.ready, 'b-ready'), up = frozenRig(P.block, 'b-up');
+  const root = new THREE.Group(); root.add(ready, up); scene.add(root);
+  const sh = shadow(1.5); return { root, ready, up, sh };
+});
+poseKey = '';
+const BLOCK_X = -.55;
+const tags = [0, 1, 2].map(i => $('bt' + i));
+function placeBlocker(b, z, jump, isUp) {
+  b.root.visible = true; b.sh.visible = true;
+  b.ready.visible = !isUp; b.up.visible = isUp;
+  // they face the player across the net (+x)
+  b.root.position.set(BLOCK_X, jump, z);
+  b.root.quaternion.setFromRotationMatrix(_m.makeBasis(V(1, 0, 0), UP, V(0, 0, 1)));
+  b.sh.position.set(BLOCK_X, .012, z); const s = 1 - cl(jump / 1.2) * .5; b.sh.scale.set(s, s, s);
+}
+
+// ---------- finale: backlit silhouette (ink body, lime rim) ----------
+const silBody = new THREE.MeshBasicMaterial({ color: INK });
+const silRim = new THREE.MeshBasicMaterial({ color: ACID, side: THREE.BackSide });
+const figMeshes = []; fig.traverse(o => { if (o.isMesh) { o.userData.mat = o.material; figMeshes.push(o); } });
+let silOn = false;
+function setSil(on) {
+  if (on === silOn) return; silOn = on;
+  figMeshes.forEach(o => { o.material = !on ? o.userData.mat : o.userData.mat === hullMat ? silRim : o.userData.mat === MAT.band ? MAT.band : silBody; });
+}
+// the hard light behind the jump: an ink wall with a paper sun, turned to face the camera
+const backlight = new THREE.Group(); scene.add(backlight);
+{
+  const wall = new THREE.Mesh(new THREE.PlaneGeometry(400, 400), new THREE.MeshBasicMaterial({ color: INK })); wall.renderOrder = -3;
+  const [c, g] = cvs(1024, 1024);
+  g.fillStyle = PAPER; g.beginPath(); g.arc(512, 512, 380, 0, 7); g.fill();
+  g.strokeStyle = ACID; g.lineWidth = 10; g.beginPath(); g.arc(512, 512, 430, 0, 7); g.stroke();
+  g.lineWidth = 4; g.beginPath(); g.arc(512, 512, 470, 0, 7); g.stroke();
+  // hatching inside the sun, like a print plate
+  g.save(); g.beginPath(); g.arc(512, 512, 380, 0, 7); g.clip();
+  g.strokeStyle = INK; g.globalAlpha = .12; g.lineWidth = 3;
+  for (let x = -600; x < 1600; x += 22) { g.beginPath(); g.moveTo(x, 1024); g.lineTo(x + 700, 0); g.stroke(); }
+  g.restore();
+  const sun = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), new THREE.MeshBasicMaterial({ map: tex(c), alphaTest: .5 }));
+  // drawn first, so the streaks stay behind the body
+  sun.renderOrder = -2; sun.position.z = .05; sun.name = 'sun';
+  backlight.add(wall, sun); backlight.visible = false;
+}
+function placeBacklight(center, size) {
+  const dir = center.clone().sub(cam.position); const d = dir.length(); dir.divideScalar(d);
+  backlight.position.copy(center).addScaledVector(dir, 14);
+  backlight.quaternion.copy(cam.quaternion);
+  backlight.getObjectByName('sun').scale.setScalar(size * (d + 14) / d);
+  backlight.visible = true;
+}
+
+// ---------- finale: lime light streaks that trail the hands through the jump ----------
+const TRAIL_N = 26;
+function ribbon(width) {
+  const geo = new THREE.BufferGeometry();
+  geo.setAttribute('position', new THREE.BufferAttribute(new Float32Array(TRAIL_N * 2 * 3), 3));
+  const idx = []; for (let i = 0; i < TRAIL_N - 1; i++) { const a = i * 2; idx.push(a, a + 1, a + 2, a + 1, a + 3, a + 2); }
+  geo.setIndex(idx);
+  const m = new THREE.Mesh(geo, new THREE.MeshBasicMaterial({ color: ACID, side: THREE.DoubleSide, depthWrite: false }));
+  m.frustumCulled = false; m.renderOrder = -1; m.visible = false; m.userData.w = width; scene.add(m); return m;
+}
+const trails = [ribbon(.05), ribbon(.04), ribbon(.028)];
+function setRibbon(m, pts) {
+  const pos = m.geometry.attributes.position; const toCam = V(), t = V(), n = V();
+  for (let i = 0; i < TRAIL_N; i++) {
+    const a = pts[Math.max(0, i - 1)], b = pts[Math.min(TRAIL_N - 1, i + 1)];
+    t.subVectors(a, b).normalize(); toCam.subVectors(cam.position, pts[i]).normalize();
+    n.crossVectors(t, toCam).normalize().multiplyScalar(m.userData.w * (1 - i / (TRAIL_N - 1)) ** .7);
+    pos.setXYZ(i * 2, pts[i].x + n.x, pts[i].y + n.y, pts[i].z + n.z);
+    pos.setXYZ(i * 2 + 1, pts[i].x - n.x, pts[i].y - n.y, pts[i].z - n.z);
+  }
+  pos.needsUpdate = true; m.visible = true;
 }
 
 // ---------- overhead sprites (scene 2) ----------
@@ -278,7 +367,7 @@ function pickFront(o, sx) {
   o.bs.forEach((s, i) => { if (s.textContent.trim() === '' || s.textContent === '\u00a0') return; const r = s.getBoundingClientRect(); const d = Math.abs(r.left + r.width / 2 - sx); if (d < bd) { bd = d; best = i; } });
   o.front = best;
 }
-const W = { name: makeWord('Darshan', 1.02), build: makeWord('Build', 1.18), read: makeWord('Read the play', .96), serve: makeWord('Your serve', 1.06), p0: makeWord('Classify', .92), p1: makeWord('Count', .86), p2: makeWord('Evaluate', .92) };
+const W = { name: makeWord('Darshan', 1.02), build: makeWord('Build', 1.18), read: makeWord('Read the play', .96), serve: makeWord('Your serve', 1.06), p0: makeWord('Classify', .92), p1: makeWord('Count', .86), p2: makeWord('Evaluate', .92), thru: makeWord('Through', .94) };
 
 // ---------- DOM bits ----------
 const chipNames = ['Python', 'FastAPI', 'PostgreSQL', 'PyTorch', 'Docker'];
@@ -296,10 +385,10 @@ const H = {
   build: { at: .178, k: 0, dur: .12 },
   contact: { at: .36, k: 0, dur: .4 },
   read: { at: .5, k: 0, dur: .12 },
-  freeze: { at: .785, k: 0, dur: .12 },
+  freeze: { at: .80, k: 0, dur: .12 },
   spike: { at: .86, k: 0, dur: .7 },
 };
-function flash(cx, cy) {
+function flash(cx, cy, ms = 84) {
   if (RM) return;
   const el = $('flash'), svg = $('burst');
   let s = '';
@@ -308,7 +397,7 @@ function flash(cx, cy) {
     s += `<polygon points="${cx + Math.cos(a) * r0},${cy + Math.sin(a) * r0} ${cx + Math.cos(a) * r1},${cy + Math.sin(a) * r1} ${cx + Math.cos(a2) * r1},${cy + Math.sin(a2) * r1}" fill="#000"/>`;
   }
   svg.innerHTML = s; el.style.display = 'block';
-  setTimeout(() => { el.style.display = 'none'; }, 84); // two frames at 24 fps
+  setTimeout(() => { el.style.display = 'none'; }, ms); // two frames at 24 fps (three on the spike)
 }
 function doShake(a, d) { if (RM) return; gsap.fromTo(shake, { a }, { a: 0, duration: d, ease: 'power2.out', overwrite: true }); }
 function fire(name) {
@@ -316,9 +405,10 @@ function fire(name) {
   gsap.to(h, { k: 1, duration: RM ? .01 : h.dur, ease: 'none', overwrite: true });
   if (name === 'serve') { const [x, y] = proj(ballRoot.position); flash(x, y); doShake(.07, .18); }
   if (name === 'contact') doShake(.12, .2);
-  if (name === 'spike') { const [x, y] = proj(ballRoot.position); flash(x, y); doShake(.11, .26); }
-  if (name === 'build' || name === 'read' || name === 'freeze') {
-    const o = name === 'build' ? W.build : name === 'read' ? W.read : W.serve;
+  if (name === 'spike') { const [x, y] = proj(ballRoot.position); flash(x, y, 125); doShake(.14, .32); }
+  if (name === 'freeze') doShake(.05, .14);
+  if (name === 'build' || name === 'read' || name === 'spike') {
+    const o = name === 'build' ? W.build : name === 'read' ? W.read : W.thru;
     if (!RM) gsap.fromTo(o, { s: 1.45 }, { s: 1, duration: .12, ease: 'expo.out', overwrite: true }); else o.s = 1;
     o.pickPending = true;
   }
@@ -352,8 +442,8 @@ let crackBuilt = false;
 
 // ---------- static geometry for the scenes ----------
 const SERVER = V(-9.6, 0, 0);
-const HIT_JUMP = .85, SPK_JUMP = 1.05;
-const IMPACT = V(-3.2, .17, -1.6);
+const HIT_JUMP = .85, SPK_JUMP = 1.5;
+const IMPACT = V(-5.4, .17, -1.9);
 function camFor(pos, look, fov, tilt = 0) { return { pos, look, fov, tilt }; }
 function fitDist(c) {
   // pull back on narrow screens so the subject stays in frame
@@ -365,6 +455,25 @@ function setCam(c) {
   if (c.tilt) cam.rotateZ(c.tilt);
 }
 const lerpCam = (a, b, t) => camFor(a.pos.clone().lerp(b.pos, t), a.look.clone().lerp(b.look, t), lerp(a.fov, b.fov, t), lerp(a.tilt || 0, b.tilt || 0, t));
+
+// the hitter's state at any point of the finale, so streaks can look back along the scroll
+function spikeState(p, smooth = false) {
+  const run = seg(p, .6, .7), jmp = seg(p, .72, .80), rs = twos(run, 6);
+  const base = V(lerp(4.6, 1.6, rs), 0, lerp(.2, .05, rs));
+  if (p >= .72) {
+    const t = eOut(smooth ? jmp : twos(jmp, 12)); // slow motion: more drawings, easing into the hang
+    base.set(lerp(1.6, 1.05, t), 0, .05);
+    return { base, jump: SPK_JUMP * t, pose: mix(P.load, P.wind, eOut(smooth ? jmp : twos(jmp, 4))), key: 'j' + twos(jmp, 4) };
+  }
+  if (p >= .7) return { base, jump: 0, pose: P.load, key: 'ld' };
+  if (p >= .6) { const k = Math.min(Math.floor(run * 6), 5); return { base, jump: 0, pose: k % 2 ? P.run2 : P.run1, key: 'r' + k }; }
+  return { base, jump: 0, pose: P.idle, key: 'si' };
+}
+function pointAt(s, q, z) {
+  const { fwd, side } = figBasis(s.base);
+  const off = Math.max(0, -lowest(fk(s.pose))) + .05;
+  return s.base.clone().addScaledVector(fwd, q[0]).addScaledVector(UP, q[1] + off + s.jump).addScaledVector(side, z);
+}
 
 // ---------- per-frame director ----------
 let target = 0, prevP = -1, prevR = -1, boilT = 0, lastBoil = 0, roleN = -1;
@@ -517,57 +626,103 @@ function frame(now) {
       archNodes[j].forEach((s2, k2) => s2.classList.toggle('on', k2 < n));
     });
   } else {
-    // ===== 4. SPIKE =====
+    // ===== 4. THE FINALE: one jump against a triple block =====
+    // Storyboard: 01 the block rises (low, behind the hitter) / 02 takeoff (side, backlit) /
+    // 03 hang time (held still from behind the block) / 04 through (impact frame, wide).
     $('role').style.opacity = 0;
     const spk = H.spike.k;
-    const run = seg(p, .6, .72), jmp = seg(p, .72, .785);
-    const rs = twos(run, 6);
-    figBase.set(lerp(4.6, 1.6, rs), 0, lerp(.2, .05, rs));
-    if (p >= .72) figBase.set(lerp(1.6, 1.05, eOut(twos(jmp, 4))), 0, .05);
-    figJump = p >= .72 ? SPK_JUMP * Math.sin(twos(jmp, 4) * Math.PI / 2) : 0;
-    const cA = fitDist(camFor(V(-5.2, .5, -3.6), V(2.6, 1.5, 0), 40));
-    const cB = fitDist(camFor(V(-4.4, .35, -3.0), V(1.3, 2.4, 0), 36, .14));
-    c = lerpCam(cA, cB, eInOut(seg(p, .6, .785))); figRef.copy(cA.pos);
-    if (p >= .785 && spk <= 0) { const d = seg(p, .785, .86); c.pos.add(V(.25 * d, .05 * d, .2 * d)); }
-    setCam(c);
-    let pose, key;
-    if (spk > 0) { pose = spk < .25 ? { ...P.hit, lean: .5 } : mix(P.follow, P.land, twos((spk - .25) / .75, 3)); key = 's' + (spk < .25 ? 0 : twos((spk - .25) / .75, 3)); }
-    else if (p >= .72) { pose = mix(P.load, P.wind, twos(jmp, 3)); key = 'j' + twos(jmp, 3); }
-    else if (p >= .6) { const st = Math.floor(run * 6); pose = st >= 5 ? P.load : st % 2 ? P.run2 : P.run1; key = 'r' + Math.min(st, 5); }
-    else { pose = P.idle; key = 'si'; }
-    if (spk > 0) figJump = lerp(SPK_JUMP, 0, eOut(seg(spk, .3, .8)));
+    figRef.set(-5.2, .5, -3.6); // the hitter always faces the net, whichever shot we cut to
+    const st = spikeState(p);
+    figBase.copy(st.base); figJump = st.jump;
+    let pose = st.pose, key = st.key;
+    if (spk > 0) {
+      pose = spk < .25 ? { ...P.hit, lean: .5 } : mix(P.follow, P.land, twos((spk - .25) / .75, 3)); key = 's' + (spk < .25 ? 0 : twos((spk - .25) / .75, 3));
+      figJump = lerp(SPK_JUMP, 0, eOut(seg(spk, .3, .8)));
+    }
     drawFig(pose, key);
+    // where the hand meets the ball, and where that line crosses the block
     const kHit = fk({ ...P.hit, lean: .5 });
-    const savedJ = figJump, savedB = figBase.clone(); figBase.set(1.05, 0, .05); figJump = SPK_JUMP;
-    const apex = local([kHit.near[2][0] + .12, kHit.near[2][1] + .14]); figJump = savedJ; figBase.copy(savedB);
-    const setC = new THREE.QuadraticBezierCurve3(SH, SH.clone().lerp(apex, .5).add(V(0, 2.6, 0)), apex);
+    const apex = pointAt({ base: V(1.05, 0, .05), jump: SPK_JUMP, pose: { ...P.hit, lean: .5 } }, [kHit.near[2][0] + .12, kHit.near[2][1] + .14], NZ);
+    const tB = (apex.x - BLOCK_X) / (apex.x - IMPACT.x);
+    const gap = apex.clone().lerp(IMPACT, tB);
+    const bz = [gap.z + .5, gap.z - .5, gap.z - 1.5];
+    // blockers pop up one after another, on twos, and hang until the ball is through
+    blockers.forEach((b, i) => {
+      const t0 = .635 + i * .022;
+      let j = p < t0 ? 0 : .62 * Math.sin(twos(seg(p, t0, t0 + .03), 3) * Math.PI / 2);
+      if (spk > 0) j *= 1 - eOut(seg(spk, .35, .85));
+      placeBlocker(b, bz[i], j, p >= t0);
+      const tg = tags[i]; const show = p >= t0 && p < .735 && spk <= 0;
+      tg.style.opacity = show ? 1 : 0;
+      if (show) { const [x, y] = proj(V(BLOCK_X, 2.95 + j, bz[i])); const pop = twos(seg(p, t0, t0 + .012), 2); tg.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%) scale(${1.4 - .4 * pop})`; }
+    });
+    // the cuts
+    const shot = spk > 0 ? 3 : p < .735 ? 0 : p < .80 ? 1 : 2;
+    if (shot === 0) {
+      const a = fitDist(camFor(V(7.4, .45, 3.1), V(-.4, 1.7, -.2), 40)), b2 = fitDist(camFor(V(5.6, .28, 2.2), V(-.5, 2.1, -.2), 37));
+      c = lerpCam(a, b2, eInOut(seg(p, .58, .735)));
+    } else if (shot === 1) {
+      const t = eOut(seg(p, .735, .80));
+      c = fitDist(camFor(V(2.0, .15 + t * .6, 4.6), V(1.0, 1.9 + t * 1.3, 0), 38, .1));
+    } else if (shot === 2) {
+      const d = seg(p, .80, .86) * .3; // the slowest push, so the still breathes
+      c = fitDist(camFor(V(-3.4 + d, 1.0, gap.z + .35), V(.9, 3.0, .05), 46, -.06));
+    } else {
+      c = fitDist(camFor(V(-1.6, 1.2, 7.8), V(-2.1, 1.3, -.8), 44));
+      const k = eExpo(cl(spk / .3));
+      c.look.lerp(IMPACT.clone().lerp(gap, .5), k * .5);
+    }
+    setCam(c);
+    const lit = spk <= 0 && (shot === 1 || shot === 2);
+    setSil(lit); court.forEach(o => o.visible = !lit); figShadow.visible = !lit;
+    blockers.forEach(b => b.sh.visible = !lit);
+    if (lit) placeBacklight(local([0, 1.45]), shot === 1 ? 3.6 : 3.0); else backlight.visible = false;
+    // light streaks: sample the hands back along the scroll, so they replay the same way both ways
+    const pEnd = Math.min(p, .80);
+    if (lit && !RM && pEnd > .722) {
+      const hands = [[], [], []];
+      for (let i = 0; i < TRAIL_N; i++) {
+        const s2 = spikeState(Math.max(.72, pEnd - i * .0045), true); const k2 = fk(s2.pose);
+        hands[0].push(pointAt(s2, k2.near[2], NZ)); hands[1].push(pointAt(s2, k2.far[2], -NZ)); hands[2].push(pointAt(s2, k2.head, 0));
+      }
+      trails.forEach((m, i) => setRibbon(m, hands[i]));
+    } else trails.forEach(m => m.visible = false);
+    // the ball: set high, hangs at the top, then through the gap
     if (spk <= 0) {
-      const st = seg(p, .58, .7);
-      ballPos = st < 1 ? setC.getPoint(eOut(st)) : apex.clone().add(V(0, Math.sin(now / 500) * .012, 0));
-      if (p >= .785) { lines = 1; lineC = apex; }
+      const setC = new THREE.QuadraticBezierCurve3(SH, SH.clone().lerp(apex, .5).add(V(0, 2.8, 0)), apex);
+      const sb = seg(p, .62, .80);
+      ballPos = sb < 1 ? setC.getPoint(eOut(sb)) : apex.clone().add(V(0, Math.sin(now / 500) * .01, 0));
+      if (shot === 0 && p > .7) { lines = .6; lineC = apex; }
     } else {
       const fl = cl(spk / .22);
-      if (fl < 1) { ballPos = apex.clone().lerp(IMPACT, eIn(fl)); lines = 1; lineC = IMPACT; }
+      if (fl < 1) { ballPos = apex.clone().lerp(IMPACT, eIn(fl)); lines = 1; lineC = gap; }
       else { const b = seg(spk, .22, 1); ballPos = IMPACT.clone().add(V(-.9 * eOut(b), Math.sin(b * Math.PI) * .7 * (1 - b), -.3 * eOut(b))); }
-      // camera drops toward the impact
-      const look2 = c.look.clone().lerp(IMPACT.clone().lerp(apex, .35), eExpo(cl(spk / .3)));
-      c = camFor(c.pos, look2, lerp(c.fov, 42, eExpo(cl(spk / .3))), c.tilt * (1 - cl(spk / .3)));
-      setCam(c);
       if (spk >= .22 && !crackBuilt) { const [x, y] = proj(IMPACT); buildCrack(x, y); crackBuilt = true; }
     }
     const ck = seg(spk, .22, .5);
     crackPaths.forEach(([pp, L]) => pp.style.strokeDashoffset = L * (1 - ck));
     if (spk < .22 && crackBuilt) { $('crack').innerHTML = ''; crackPaths = []; crackBuilt = false; }
     splash.position.set(IMPACT.x, .02, IMPACT.z); splash.scale.setScalar(.5 + ck * 3); splash.material.opacity = ck > 0 && ck < 1 ? 1 - ck : 0;
-    if (p >= H.freeze.at) {
-      W.serve.op = 1; W.serve.y = spk > 0 ? -innerHeight * .2 * eExpo(cl(spk / .3)) : 0;
-      if (W.serve.pickPending) { const [sx] = proj(local(fk(P.wind).H)); pickFront(W.serve, sx); W.serve.pickPending = false; }
-      if (spk > 0) W.serve.front = -1;
+    // giant type: THROUGH on the hit, then YOUR SERVE under the contact panel
+    if (spk > 0 && p < .9) {
+      W.thru.op = 1;
+      if (W.thru.pickPending) { const [sx] = proj(gap); pickFront(W.thru, sx); W.thru.pickPending = false; }
     }
+    if (p >= .9) { W.serve.op = 1; W.serve.y = -innerHeight * .2; W.serve.front = -1; }
+    // letterbox and the storyboard slate
+    const lb = seg(p, .6, .64) * (1 - seg(p, .88, .91));
+    $('lb').style.setProperty('--h', (lb * 9).toFixed(2) + 'vh');
+    $('stage').classList.toggle('cine', lb > .5);
+    const slate = ['01 · The block goes up', '02 · Takeoff', '03 · Hang time', '04 · Through'][shot];
+    if ($('cut').textContent !== slate) $('cut').textContent = slate;
     $('panel').style.transform = `translateY(${(1 - eOut(seg(p, .9, .97))) * 110}%)`;
     if (p > .96) lines = 0;
   }
-  if (sceneIx !== 2) { $('panel').style.transform = 'translateY(110%)'; if (crackBuilt) { $('crack').innerHTML = ''; crackPaths = []; crackBuilt = false; } }
+  if (sceneIx !== 2) {
+    blockers.forEach(b => { b.root.visible = false; b.sh.visible = false; }); tags.forEach(t => t.style.opacity = 0);
+    setSil(false); court.forEach(o => o.visible = true); backlight.visible = false; trails.forEach(m => m.visible = false);
+    $('lb').style.setProperty('--h', '0vh'); $('stage').classList.remove('cine');
+    $('panel').style.transform = 'translateY(110%)'; if (crackBuilt) { $('crack').innerHTML = ''; crackPaths = []; crackBuilt = false; } }
   if (sceneIx !== 3) cards.forEach(cd => cd.style.opacity = 0);
   if (sceneIx !== 1) { labels.forEach(l => l.style.opacity = 0); chips.forEach(ch => ch.classList.remove('on')); }
   placeFig();

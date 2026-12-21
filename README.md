@@ -1,14 +1,11 @@
 # Darshan SP · portfolio
 
-A scroll-driven portfolio opening. An original, realistic 3D volleyball player,
-built and rendered in Blender (Cycles), plays a jump serve, a receive, a set and a
-spike. Each clip plays as you scroll into its part of the rally, with the role
-line, the stack, three projects and the contact panel on top.
+A scroll-driven portfolio opening. A toon-shaded 3D player serves, receives,
+plays three projects and spikes, with impact frames, speed lines and big type.
 
-Built with Vite, GSAP (ScrollTrigger) and Lenis. Fonts are Big Shoulders Display
-and JetBrains Mono, both under the SIL Open Font License, served locally through
-Fontsource. The clips are in `public/rally/` as H.264 MP4 with a VP9 WebM copy,
-plus a poster frame each.
+Built with Vite, Three.js, GSAP (ScrollTrigger) and Lenis. Fonts are Big Shoulders
+Display and JetBrains Mono, both under the SIL Open Font License, served locally
+through Fontsource. Every character, model and graphic is drawn in code.
 
 ## Run it
 
@@ -39,12 +36,12 @@ npm run preview    # serves dist/ to check the build
 ## Where to change things
 
 - Copy: `index.html` (labels, project cards, contact panel) and the `roleFull`
-  and `chipNames` lines in `src/film.js`.
-- Clips and timing: the `CLIPS` list in `src/film.js` (which part of the scroll
-  each clip owns, and the second of each hit for the flash).
+  and `chipNames` lines in `src/main.js`.
+- Giant words: the `W = { ... }` line in `src/main.js`.
 - Colours: the `--paper`, `--ink` and `--acid` variables at the top of
-  `src/style.css`.
+  `src/style.css`, and the matching `PAPER`, `INK` and `ACID` constants in
+  `src/main.js`.
 - Scroll length: the height of `#track` in `src/style.css`.
 
-Visitors who ask their system for reduced motion get a still frame of each hit
-instead of the clips, with the flashes turned off.
+Visitors who ask their system for reduced motion get the same scenes with the
+shake, flashes and smears turned off.

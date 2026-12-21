@@ -1,47 +1,74 @@
 import { gsap } from 'gsap';
 import { ScrollTrigger } from 'gsap/ScrollTrigger';
 import Lenis from 'lenis';
+import MARKS from './rally.json';
 import '@fontsource/big-shoulders-display/900';
 import '@fontsource/jetbrains-mono/400';
 import '@fontsource/jetbrains-mono/700';
 import './style.css';
 
-// The rally is four rendered clips of an original 3D player (Blender, Cycles).
-// Scrolling into a part of the rally plays its clip once; the text rides on top.
+// The rally is one continuous film of an original 3D player (Blender, Cycles):
+// jump serve, receive, set, then a spike through a three-man block.
+// The scroll position picks the frame, so every move plays fully, at the visitor's pace.
 {
 const RM = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const $ = id => document.getElementById(id);
 const cl = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 const seg = (p, a, b) => cl((p - a) / (b - a));
 const eOut = t => 1 - (1 - t) ** 3;
+const FPS = 24, W0 = 1280, H0 = 720;
 
-// ---------- clips: [name, scroll start, scroll end, hit time in seconds, flash spot] ----------
-const BASE = import.meta.env.BASE_URL + 'rally/';
-const CLIPS = [
-  { name: 'serve', a: 0, b: .22, hit: 3.25, at: [.62, .3], slate: 'Sc 01 · Jump serve' },
-  { name: 'receive', a: .22, b: .41, hit: 1.83, at: [.5, .45], slate: 'Sc 02 · Receive' },
-  { name: 'set', a: .41, b: .63, hit: 1.58, at: [.5, .3], slate: 'Sc 03 · Set' },
-  { name: 'spike', a: .63, b: 1.01, hit: 2.54, at: [.45, .3], slate: 'Sc 04 · Spike' },
+// ---------- the edit: each move owns a stretch of the scroll ----------
+const PARTS = [
+  { key: 'SERVE', a: .03, b: .22, rail: 0, slate: 'Sc 01 · Jump serve' },
+  { key: 'RECEIVE', a: .22, b: .40, rail: 1, slate: 'Sc 02 · Receive' },
+  { key: 'SET', a: .40, b: .62, rail: 3, slate: 'Sc 03 · Set' },
+  { key: 'SPIKEB', a: .62, b: .88, rail: 2, slate: 'Sc 04 · Spike' },
 ];
-const RAIL = [0, 1, 3, 2]; // data-s of each rail item, in clip order
-const film = $('film');
-CLIPS.forEach(c => {
-  const v = document.createElement('video');
-  v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
-  v.preload = 'auto'; // all four clips are 1.8 MB together, so each part starts at once
-  v.poster = BASE + c.name + '.jpg';
-  v.setAttribute('aria-hidden', 'true');
-  // H.264 first (Safari, iOS, Chrome); VP9 for browsers without H.264
-  v.innerHTML = `<source src="${BASE + c.name}.mp4" type="video/mp4"><source src="${BASE + c.name}.webm" type="video/webm">`;
-  film.appendChild(v);
-  c.v = v;
+let off = 0;
+PARTS.forEach(s => {
+  const m = MARKS[s.key];
+  s.n = m.frames; s.off = off; off += m.frames;
+  s.hit = s.off + m.hit; s.hitXY = m.hit_xy;
+  s.pHit = s.a + (s.b - s.a) * m.hit / (m.frames - 1);   // scroll point of the contact
 });
+const TOTAL = off;
+const SPK = PARTS[3], TAGS = MARKS.SPIKEB.tags;
 
-function play(c) {
-  c.fired = false;
-  if (RM) { c.v.currentTime = c.hit; return; } // still frame at the hit, no motion
-  c.v.currentTime = 0;
-  const pr = c.v.play(); if (pr) pr.catch(() => {});
+function frameAt(p) {
+  if (p <= PARTS[0].a) return 0;
+  for (const s of PARTS) if (p < s.b) return s.off + seg(p, s.a, s.b) * (s.n - 1);
+  return TOTAL - 1;
+}
+function partAt(p) { const i = PARTS.findIndex(s => p < s.b); return i < 0 ? 3 : i; }
+
+// ---------- the film ----------
+const small = innerWidth < 700;
+const BASE = import.meta.env.BASE_URL + 'rally/';
+const v = document.createElement('video');
+v.muted = true; v.playsInline = true; v.setAttribute('playsinline', ''); v.setAttribute('muted', '');
+v.preload = 'auto';
+v.poster = BASE + 'poster.jpg';
+v.setAttribute('aria-hidden', 'true');
+const q = small ? '-sm' : '';
+v.innerHTML = `<source src="${BASE}rally${q}.mp4" type="video/mp4"><source src="${BASE}rally${q}.webm" type="video/webm">`;
+$('film').appendChild(v);
+// some mobile browsers only paint seeks after the video has played once
+v.addEventListener('loadeddata', () => { const pr = v.play(); if (pr) pr.then(() => v.pause()).catch(() => {}); }, { once: true });
+
+let want = 0, busy = false;
+function seek(t) {
+  want = t;
+  if (busy || v.readyState < 1 || Math.abs(v.currentTime - t) < .4 / FPS) return;
+  busy = true; v.currentTime = t;
+}
+v.addEventListener('seeked', () => { busy = false; seek(want); });
+
+// where a point of the 16:9 frame lands on screen (object-fit cover or contain)
+function toScreen(nx, ny) {
+  const fit = getComputedStyle(v).objectFit;
+  const s = fit === 'contain' ? Math.min(innerWidth / W0, innerHeight / H0) : Math.max(innerWidth / W0, innerHeight / H0);
+  return [(innerWidth - W0 * s) / 2 + nx * W0 * s, (innerHeight - H0 * s) / 2 + ny * H0 * s];
 }
 
 // ---------- hit flash: two frames of an inked burst at the contact ----------
@@ -70,74 +97,73 @@ let roleN = -1;
 
 // ---------- scroll ----------
 gsap.registerPlugin(ScrollTrigger);
-const lenis = new Lenis({ lerp: RM ? 1 : .12 });
+const lenis = new Lenis({ lerp: RM ? 1 : .1 });
 lenis.on('scroll', ScrollTrigger.update);
 let target = 0;
 ScrollTrigger.create({ trigger: '#track', start: 'top top', end: 'bottom bottom', onUpdate: s => { target = s.progress; } });
 
-let cur = -1, card = -1;
+let lastF = 0, lastIx = -1;
 function frame(now) {
   lenis.raf(now);
   const p = target;
-  const ix = CLIPS.findIndex(c => p >= c.a && p < c.b);
-  const c = CLIPS[ix];
+  const fi = Math.round(frameAt(p));
+  seek((fi + .5) / FPS);
+  const ix = partAt(p), part = PARTS[ix];
 
-  // switch clips as the scroll crosses into a new part of the rally
-  if (ix !== cur) {
-    CLIPS.forEach((k, i) => { k.v.classList.toggle('on', i === ix); if (i !== ix) k.v.pause(); });
-    if (ix > 0 || p > .015) play(c); else { c.v.pause(); c.v.currentTime = 0; c.fired = false; }
-    cur = ix;
-    document.querySelectorAll('#rail i').forEach(i => i.classList.toggle('on', +i.dataset.s === RAIL[ix]));
-    if ($('cut').textContent !== c.slate) $('cut').textContent = c.slate;
+  if (ix !== lastIx) {
+    document.querySelectorAll('#rail i').forEach(i => i.classList.toggle('on', +i.dataset.s === part.rail));
+    $('cut').textContent = part.slate;
+    lastIx = ix;
   }
-  // first clip waits at its first frame until the visitor starts scrolling
-  if (ix === 0 && p > .015 && c.v.paused && !c.v.ended && c.v.currentTime === 0) play(c);
-  if (!c.fired && !RM && c.v.currentTime >= c.hit && c.v.currentTime < c.hit + .25) {
-    c.fired = true; flash(c.at[0] * innerWidth, c.at[1] * innerHeight, ix === 3 ? 125 : 84);
-  }
+  // flash once when the scroll carries a contact frame forward
+  PARTS.forEach(s => {
+    if (lastF < s.hit && fi >= s.hit && fi - lastF < 12) { const [x, y] = toScreen(...s.hitXY); flash(x, y, s === SPK ? 125 : 84); }
+  });
+  lastF = fi;
 
   $('hint').style.opacity = 1 - seg(p, 0, .02);
 
-  // serve: the role line types itself in
-  const role = seg(p, .03, .15);
-  $('role').style.opacity = ix === 0 ? Math.min(1, role * 4) * (1 - seg(p, .19, .22)) : 0;
+  // serve: the role line types in and finishes on the contact
+  const role = seg(p, .035, PARTS[0].pHit);
+  $('role').style.opacity = seg(p, .03, .05) * (1 - seg(p, .2, .22));
   const n = Math.round(role * roleFull.length);
   if (n !== roleN) { $('roleTxt').textContent = roleFull.slice(0, n); roleN = n; }
 
-  // receive: the stack, one label at a time, then the tools land
+  // receive: the stack, one label at a time, then the tools land after the pass
   labels.forEach((l, i) => {
-    const t = ix === 1 ? eOut(seg(p, .235 + i * .035, .255 + i * .035)) : 0;
+    const t = eOut(seg(p, .225 + i * .03, .24 + i * .03)) * (1 - seg(p, .385, .40));
     l.style.opacity = t;
-    l.style.transform = `translate(max(18px,5vw), ${innerHeight * (.2 + i * .1)}px) translateX(${(1 - t) * -24}px)`;
+    l.style.transform = `translate(max(18px,5vw), ${innerHeight * (.16 + i * .085)}px) translateX(${(1 - t) * -24}px)`;
   });
+  const rcv = PARTS[1];
   chips.forEach((ch, i) => {
-    const on = ix === 1 && p >= .34 + i * .012;
+    const on = p >= rcv.pHit + .006 + i * .008 && p < .40;
     if (on !== ch.classList.contains('on')) ch.classList.toggle('on', on);
   });
 
-  // plays: three projects, each with its own set
-  const k = ix === 2 ? Math.min(2, Math.floor(seg(p, .41, .63) * 3)) : -1;
-  if (k !== card) { if (k >= 0 && card >= 0) play(c); card = k; }
+  // plays: three projects while the set happens once
+  const k = ix === 2 ? Math.min(2, Math.floor(seg(p, .40, .62) * 3)) : -1;
   cards.forEach((el, i) => {
-    const w0 = .41 + i * (.22 / 3), w1 = w0 + .22 / 3;
-    const t = i === k ? eOut(seg(p, w0, w0 + .015)) * (1 - seg(p, w1 - .008, w1)) : 0;
+    const w0 = .40 + i * (.22 / 3), w1 = w0 + .22 / 3;
+    const t = i === k ? eOut(seg(p, w0, w0 + .012)) * (1 - seg(p, w1 - .006, w1)) : 0;
     el.style.opacity = t;
     el.style.transform = `translateY(${(1 - t) * 30}px)`;
-    const lit = Math.floor(seg(p, w0 + .01, w1 - .012) * archNodes[i].length + .001);
+    const lit = Math.floor(seg(p, w0 + .008, w1 - .01) * archNodes[i].length + .001);
     archNodes[i].forEach((s, j) => s.classList.toggle('on', i === k && j < lit));
   });
 
-  // spike: letterbox in, the problems line up on the other side, then the hit
-  const lb = seg(p, .63, .66) * (1 - seg(p, .88, .91));
+  // spike: letterbox in, the problems ride on the blockers' hands, the hit goes through
+  const lb = seg(p, .62, .65) * (1 - seg(p, .88, .91));
   $('lb').style.setProperty('--h', `${lb * 11}vh`);
   $('stage').classList.toggle('cine', lb > .5);
-  const smashed = ix === 3 && (RM || c.fired || c.v.ended || c.v.currentTime > c.hit);
+  const row = ix === 3 ? TAGS[fi - SPK.off] : null;
+  const through = fi >= SPK.hit;
   tags.forEach((tg, i) => {
-    const show = ix === 3 && p >= .645 + i * .012 && p < .9;
-    const t = show ? 1 : 0;
-    tg.style.opacity = smashed && show ? .35 : t;
-    tg.style.textDecoration = smashed ? 'line-through' : 'none';
-    tg.style.transform = `translate(calc(100vw - max(18px,5vw) - 100%), ${innerHeight * (.2 + i * .075)}px)`;
+    if (!row) { tg.style.opacity = 0; return; }
+    const [x, y] = toScreen(...row[i]);
+    tg.style.opacity = through ? .4 : 1;
+    tg.style.textDecoration = through ? 'line-through' : 'none';
+    tg.style.transform = `translate(${x}px,${y}px) translate(-50%,-100%)`;
   });
 
   // contact panel

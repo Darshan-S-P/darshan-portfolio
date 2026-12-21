@@ -130,11 +130,14 @@ function frame(now) {
   if (n !== roleN) { $('roleTxt').textContent = roleFull.slice(0, n); roleN = n; }
 
   // receive: the stack, one label at a time, then the tools land after the pass
+  let ly = Math.max(64, innerHeight * .14);           // stacked by their real heights, so they never overlap
   labels.forEach((l, i) => {
     const t = eOut(seg(p, .225 + i * .03, .24 + i * .03)) * (1 - seg(p, .385, .40));
     l.style.opacity = t;
-    l.style.transform = `translate(max(18px,5vw), ${innerHeight * (.16 + i * .085)}px) translateX(${(1 - t) * -24}px)`;
+    l.style.transform = `translate(max(18px,5vw), ${ly}px) translateX(${(1 - t) * -24}px)`;
+    ly += l.offsetHeight + 10;
   });
+  $('chips').style.top = `${ly + 14}px`;
   const rcv = PARTS[1];
   chips.forEach((ch, i) => {
     const on = p >= rcv.pHit + .006 + i * .008 && p < .40;

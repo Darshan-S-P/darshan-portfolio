@@ -25,19 +25,31 @@ const PARTS = [
   { key: 'SET', a: .40, b: .62, rail: 3, slate: 'Sc 03 · Set' },
   { key: 'SPIKEB', a: .62, b: .88, rail: 2, slate: 'Sc 04 · Spike' },
 ];
+// Slow-motion frames get less scroll than normal ones, so the motion keeps a steady
+// pace under the finger instead of crawling (which reads as stuck) around each hit.
+const SLOW_W = .4;
 let off = 0;
 PARTS.forEach(s => {
   const m = MARKS[s.key];
   s.n = m.frames; s.off = off; off += m.frames;
+  s.cum = [0];                                          // scroll weight up to each frame
+  for (let i = 1; i < s.n; i++) s.cum.push(s.cum[i - 1] + (i - 1 >= m.slow[0] && i - 1 < m.slow[1] ? SLOW_W : 1));
+  s.W = s.cum[s.n - 1];
   s.hit = s.off + m.hit; s.hitXY = m.hit_xy;
-  s.pHit = s.a + (s.b - s.a) * m.hit / (m.frames - 1);   // scroll point of the contact
+  s.pHit = s.a + (s.b - s.a) * s.cum[m.hit] / s.W;     // scroll point of the contact
 });
 const TOTAL = off;
 const SPK = PARTS[3], TAGS = MARKS.SPIKEB.tags;
 
+function local(s, t) {                                  // 0..1 of a part's scroll -> fractional frame
+  const u = t * s.W, c = s.cum;
+  let lo = 0, hi = s.n - 1;
+  while (hi - lo > 1) { const mid = (lo + hi) >> 1; if (c[mid] <= u) lo = mid; else hi = mid; }
+  return lo + (u - c[lo]) / Math.max(1e-6, c[hi] - c[lo]);
+}
 function frameAt(p) {
   if (p <= PARTS[0].a) return 0;
-  for (const s of PARTS) if (p < s.b) return s.off + seg(p, s.a, s.b) * (s.n - 1);
+  for (const s of PARTS) if (p < s.b) return s.off + local(s, seg(p, s.a, s.b));
   return TOTAL - 1;
 }
 function partAt(p) { const i = PARTS.findIndex(s => p < s.b); return i < 0 ? 3 : i; }
@@ -56,13 +68,13 @@ $('film').appendChild(v);
 // some mobile browsers only paint seeks after the video has played once
 v.addEventListener('loadeddata', () => { const pr = v.play(); if (pr) pr.then(() => v.pause()).catch(() => {}); }, { once: true });
 
-let want = 0, busy = false;
+let wantT = 0, busy = false;
 function seek(t) {
-  want = t;
+  wantT = t;
   if (busy || v.readyState < 1 || Math.abs(v.currentTime - t) < .4 / FPS) return;
   busy = true; v.currentTime = t;
 }
-v.addEventListener('seeked', () => { busy = false; seek(want); });
+v.addEventListener('seeked', () => { busy = false; seek(wantT); });
 
 // where a point of the 16:9 frame lands on screen (object-fit cover or contain)
 function toScreen(nx, ny) {
@@ -102,11 +114,15 @@ lenis.on('scroll', ScrollTrigger.update);
 let target = 0;
 ScrollTrigger.create({ trigger: '#track', start: 'top top', end: 'bottom bottom', onUpdate: s => { target = s.progress; } });
 
-let lastF = 0, lastIx = -1;
+let lastF = 0, lastIx = -1, shown = 0;
 function frame(now) {
   lenis.raf(now);
   const p = target;
-  const fi = Math.round(frameAt(p));
+  const want = frameAt(p);
+  // ease the shown frame towards the scroll, so a fast flick steps through frames instead of jumping
+  shown = RM ? want : shown + (want - shown) * .35;
+  if (Math.abs(want - shown) < .05) shown = want;
+  const fi = Math.round(shown);
   seek((fi + .5) / FPS);
   const ix = partAt(p), part = PARTS[ix];
 

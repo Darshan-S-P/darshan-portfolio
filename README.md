@@ -9,7 +9,7 @@ the stack, the three projects and the contact panel are timed to the hits.
 Built with Vite, GSAP (ScrollTrigger) and Lenis. Fonts are Big Shoulders Display
 and JetBrains Mono, both under the SIL Open Font License, served locally through
 Fontsource. The film is in `public/rally/` (H.264 MP4 and VP9 WebM, a full and a
-phone size, a keyframe every 4 frames for smooth scrubbing). `src/rally.json` holds
+phone size, every frame a keyframe, so scrolling never waits on a decode). `src/rally.json` holds
 the frame counts, the contact frames and where the blockers' hands are on screen,
 exported from the Blender scenes.
 
